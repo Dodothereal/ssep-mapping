@@ -133,9 +133,12 @@ def calculate_build_cap(
         # Hydrogen storage - use site-based approach
         kt_per_site = density_config.get('kt_per_site', 50)
         max_sites = density_config.get('max_sites_per_zone', 2)
+        # Get min area per site from config
+        opt_config = config.get('optimisation', {})
+        min_area_per_site = opt_config.get('min_area_per_site_km2', 50)
         # Only zones with suitable geology get storage
-        suitable_mask = available_area > 10  # At least 10 km² available
-        n_sites = np.where(suitable_mask, np.minimum(max_sites, np.floor(available_area / 50)), 0)
+        suitable_mask = available_area > (min_area_per_site / 5)  # At least 1/5 of site area
+        n_sites = np.where(suitable_mask, np.minimum(max_sites, np.floor(available_area / min_area_per_site)), 0)
         capacity = n_sites * kt_per_site
     else:
         capacity = available_area * 10 / 1000  # Default

@@ -22,9 +22,18 @@ from ..utils import (
     logger, get_date_str
 )
 
-# GB bounding box in EPSG:27700
-GB_BBOX_ONSHORE = (-200000, -50000, 700000, 1300000)
-GB_BBOX_OFFSHORE = (-200000, -50000, 900000, 1300000)  # Extended east
+
+def get_spatial_config(config: Optional[dict] = None) -> dict:
+    """Get spatial configuration, with defaults if not available."""
+    if config is None:
+        config = load_config()
+    
+    spatial = config.get('spatial', {})
+    return {
+        'gb_bbox_onshore': tuple(spatial.get('gb_bbox_onshore', [-200000, -50000, 700000, 1300000])),
+        'gb_bbox_offshore': tuple(spatial.get('gb_bbox_offshore', [-200000, -50000, 900000, 1300000])),
+        'offshore_buffer_m': spatial.get('offshore_buffer_m', 20000),
+    }
 
 
 def standardise_crs(gdf: 'gpd.GeoDataFrame', target_crs: str = "EPSG:27700") -> 'gpd.GeoDataFrame':
@@ -177,7 +186,8 @@ def standardise_columns(
 
 def separate_onshore_offshore(
     gdf: 'gpd.GeoDataFrame',
-    coastline: Optional['gpd.GeoDataFrame'] = None
+    coastline: Optional['gpd.GeoDataFrame'] = None,
+    config: Optional[dict] = None
 ) -> Tuple['gpd.GeoDataFrame', 'gpd.GeoDataFrame']:
     """
     Separate features into onshore and offshore.
@@ -187,15 +197,18 @@ def separate_onshore_offshore(
     if not HAS_GEO:
         raise ImportError("geopandas required")
     
+    spatial_config = get_spatial_config(config)
+    
     if 'is_offshore' in gdf.columns:
         onshore = gdf[~gdf['is_offshore']].copy()
         offshore = gdf[gdf['is_offshore']].copy()
     else:
         # Simplified: use x-coordinate threshold
-        minx, miny, maxx, maxy = GB_BBOX_ONSHORE
+        minx, miny, maxx, maxy = spatial_config['gb_bbox_onshore']
+        offshore_buffer = spatial_config['offshore_buffer_m']
         
         centroids = gdf.geometry.centroid
-        offshore_mask = centroids.x > maxx - 20000  # 20km buffer
+        offshore_mask = centroids.x > maxx - offshore_buffer
         
         onshore = gdf[~offshore_mask].copy()
         offshore = gdf[offshore_mask].copy()
@@ -230,6 +243,7 @@ def clean_zones(
         config = load_config()
     
     target_crs = config['general']['default_crs_onshore']
+    spatial_config = get_spatial_config(config)
     
     # 1. Standardise CRS
     gdf = standardise_crs(gdf, target_crs)
@@ -246,9 +260,10 @@ def clean_zones(
     
     # 5. Add offshore flag
     if 'is_offshore' not in gdf.columns:
-        minx, miny, maxx, maxy = GB_BBOX_ONSHORE
+        minx, miny, maxx, maxy = spatial_config['gb_bbox_onshore']
+        offshore_buffer = spatial_config['offshore_buffer_m']
         centroids = gdf.geometry.centroid
-        gdf['is_offshore'] = centroids.x > maxx - 20000
+        gdf['is_offshore'] = centroids.x > maxx - offshore_buffer
     
     logger.info(f"Cleaned {len(gdf)} zones")
     return gdf
@@ -265,6 +280,7 @@ def clean_constraints(
         config = load_config()
     
     target_crs = config['general']['default_crs_onshore']
+    spatial_config = get_spatial_config(config)
     
     # 1. Standardise CRS
     gdf = standardise_crs(gdf, target_crs)
@@ -273,7 +289,7 @@ def clean_constraints(
     gdf = fix_invalid_geometries(gdf)
     
     # 3. Clip to extent
-    gdf = clip_to_extent(gdf, GB_BBOX_OFFSHORE)
+    gdf = clip_to_extent(gdf, spatial_config['gb_bbox_offshore'])
     
     # 4. Ensure required columns
     if 'constraint_id' not in gdf.columns:

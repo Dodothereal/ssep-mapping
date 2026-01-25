@@ -20,10 +20,19 @@ logger = logging.getLogger('ssep')
 
 
 def get_project_root() -> Path:
-    """Get the project root directory."""
-    # Navigate up from src/utils.py to project root
+    """Get the project root directory.
+    
+    Uses multiple fallback strategies:
+    1. Check for .git directory (most reliable for git repos)
+    2. Check for configs/config.yaml
+    3. Fall back to current working directory
+    """
     current = Path(__file__).resolve()
     for parent in current.parents:
+        # Check for .git directory first (most reliable)
+        if (parent / '.git').exists():
+            return parent
+        # Fallback: check for config file
         if (parent / 'configs' / 'config.yaml').exists():
             return parent
     # Fallback: assume running from project root

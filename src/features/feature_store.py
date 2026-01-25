@@ -179,10 +179,18 @@ def zonal_stats_synthetic(
     zones: 'gpd.GeoDataFrame',
     stats: List[str],
     base_value: float = 7.5,
-    variation: float = 1.5
+    variation: float = 1.5,
+    config: Optional[dict] = None
 ) -> pd.DataFrame:
     """Generate synthetic zonal statistics when raster unavailable."""
     np.random.seed(42)
+    
+    # Get spatial bounds from config
+    if config is None:
+        config = load_config()
+    spatial = config.get('spatial', {})
+    bbox = spatial.get('gb_bbox_onshore', [-200000, -50000, 700000, 1300000])
+    miny, maxy = bbox[1], bbox[3]
     
     results = []
     for idx, zone in zones.iterrows():
@@ -190,7 +198,7 @@ def zonal_stats_synthetic(
         
         # Generate synthetic values with spatial variation
         centroid = zone.geometry.centroid
-        lat_factor = (centroid.y - (-50000)) / (1300000 - (-50000))  # 0 to 1
+        lat_factor = (centroid.y - miny) / (maxy - miny)  # 0 to 1
         
         mean_val = base_value + variation * lat_factor + np.random.normal(0, 0.3)
         

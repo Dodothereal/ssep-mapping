@@ -252,11 +252,16 @@ class PathwayOptimizer:
         cf = self._calculate_capacity_factors()
         hours_per_year = 8760
         
+        # Get optimization parameters from config
+        opt_config = self.config.get('optimisation', {})
+        system_cf = opt_config.get('system_capacity_factor', 0.35)
+        overcapacity = opt_config.get('overcapacity_factor', 1.3)
+        
         for y_idx, year in enumerate(self.years):
             total_demand_gwh = self.total_demand[year]
             
             # Target capacity to meet demand (with overcapacity factor)
-            target_gw = total_demand_gwh / (hours_per_year * 0.35) * 1.3
+            target_gw = total_demand_gwh / (hours_per_year * system_cf) * overcapacity
             
             # Allocate to technologies based on mix
             tech_shares = {

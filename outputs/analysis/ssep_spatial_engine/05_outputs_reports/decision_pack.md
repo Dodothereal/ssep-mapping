@@ -2,7 +2,7 @@
 
 ## Strategic Spatial Energy Planning - GB Prototype
 
-**Generated:** 2026-01-25 00:39
+**Generated:** 2026-01-25 00:43
 
 ---
 
