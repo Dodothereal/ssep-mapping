@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-01-25T05:24:20.976131",
+  "generated_at": "2026-01-25T05:40:18.970683",
   "files": {
     "zones.gpkg": {
       "path": "/workspaces/ssep-mapping/data/raw/zones/2026-01-25/zones.gpkg",
       "rows": 371,
-      "hash": "af6529a1f0e4f65197de244c1098fc09c9cf7e35bf31e83db6e292d9ff4ee14e"
+      "hash": "9920a83a2b83527ca774cabaaec23ac730bd3016a2e72ccf13dd2f71308ab71b"
     }
   }
 }

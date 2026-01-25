@@ -2,7 +2,7 @@
 
 ## Strategic Spatial Energy Planning - GB Prototype
 
-**Generated:** 2026-01-25 05:24
+**Generated:** 2026-01-25 05:40
 
 ---
 
@@ -16,22 +16,22 @@ for the period 2030-2050.
 
 
 **Cost Minimising Pathway:**
-- Total capacity: 843.7 GW
+- Total capacity: 878.4 GW
 - Active zones: 316
-- 2030 capacity: 169.1 GW
-- 2050 capacity: 263.5 GW
+- 2030 capacity: 176.1 GW
+- 2050 capacity: 274.3 GW
 
 **Constraint Minimising Pathway:**
-- Total capacity: 781.7 GW
+- Total capacity: 814.5 GW
 - Active zones: 313
-- 2030 capacity: 156.4 GW
-- 2050 capacity: 244.7 GW
+- 2030 capacity: 163.0 GW
+- 2050 capacity: 254.8 GW
 
 **Balanced Pathway:**
-- Total capacity: 839.6 GW
+- Total capacity: 873.5 GW
 - Active zones: 345
-- 2030 capacity: 168.5 GW
-- 2050 capacity: 261.9 GW
+- 2030 capacity: 175.3 GW
+- 2050 capacity: 272.5 GW
 
 
 ---
@@ -91,10 +91,10 @@ Three pathway options generated:
 
 | Metric | Cost Minimising | Constraint Minimising | Balanced |
 |--------|-----------------|----------------------|----------|
-| Total Capacity Gw | 843.75 | 781.69 | 839.58 |
+| Total Capacity Gw | 878.37 | 814.49 | 873.54 |
 | N Zones With Build | 316.00 | 313.00 | 345.00 |
 | Concentration Index | 0.01 | 0.01 | 0.01 |
-| Capacity 2050 | 263.53 | 244.65 | 261.90 |
+| Capacity 2050 | 274.26 | 254.82 | 272.47 |
 
 
 ### Interpretation
@@ -113,17 +113,17 @@ Three pathway options generated:
 
 | Technology | Total Capacity |
 |------------|----------------|
-| Solar (Ground Mount) | 692.0 GW |
-| Onshore Wind | 528.5 GW |
-| Nuclear | 359.4 GW |
-| Battery Energy Storage (Short Duration) | 286.7 GWh |
-| Gas with CCUS | 189.9 GW |
-| Hydrogen Production (Electrolysis) | 170.3 GW |
-| Interconnector Connection Zones | 70.6 GW |
-| Long Duration Energy Storage | 66.9 GWh |
-| Hydrogen Storage | 62.9 kt |
-| Flexible Demand / Data Centres | 34.6 GW |
-| Offshore Wind (Fixed) | 2.2 GW |
+| Solar (Ground Mount) | 719.4 GW |
+| Onshore Wind | 549.5 GW |
+| Nuclear | 373.5 GW |
+| Battery Energy Storage (Short Duration) | 298.2 GWh |
+| Gas with CCUS | 197.9 GW |
+| Hydrogen Production (Electrolysis) | 179.5 GW |
+| Interconnector Connection Zones | 73.6 GW |
+| Long Duration Energy Storage | 69.6 GWh |
+| Hydrogen Storage | 65.8 kt |
+| Flexible Demand / Data Centres | 36.0 GW |
+| Offshore Wind (Fixed) | 2.3 GW |
 | Offshore Wind (Floating) | 1.1 GW |
 
 

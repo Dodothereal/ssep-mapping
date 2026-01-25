@@ -325,8 +325,9 @@ def calculate_demand_features(
     # Filter to baseline scenario
     baseline = demand[demand['scenario'] == 'baseline'].copy()
     
-    # Pivot to wide format
-    pivot = baseline.pivot(index='zone_id', columns='year', values='demand_gwh')
+    # Pivot to wide format (handle both demand_gwh and demand_GWh column names)
+    demand_col = 'demand_GWh' if 'demand_GWh' in baseline.columns else 'demand_gwh'
+    pivot = baseline.pivot(index='zone_id', columns='year', values=demand_col)
     pivot.columns = [f'demand_gwh_{y}' for y in pivot.columns]
     pivot = pivot.reset_index()
     
