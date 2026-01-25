@@ -1,0 +1,413 @@
+# SSEP Spatial Engine Configuration
+# All scoring weights, cost coefficients, and parameters are defined here
+
+# ============================================================================
+# GENERAL SETTINGS
+# ============================================================================
+general:
+  project_name: "GB SSEP Spatial Energy Planning Prototype"
+  version: "1.0.0"
+  default_crs_onshore: "EPSG:27700"  # British National Grid
+  default_crs_offshore: "EPSG:27700"  # Keep consistent for simplicity
+  milestone_years: [2030, 2035, 2040, 2050]
+  base_year: 2024
+
+# ============================================================================
+# PATHS CONFIGURATION
+# ============================================================================
+paths:
+  data_raw: "data/raw"
+  data_interim: "data/interim"
+  data_processed: "data/processed"
+  outputs: "outputs/analysis/ssep_spatial_engine"
+  catalog: "outputs/analysis/ssep_spatial_engine/01_catalog"
+  feature_store: "outputs/analysis/ssep_spatial_engine/02_feature_store"
+  suitability_caps: "outputs/analysis/ssep_spatial_engine/03_suitability_caps"
+  optimisation: "outputs/analysis/ssep_spatial_engine/04_optimisation"
+  reports: "outputs/analysis/ssep_spatial_engine/05_outputs_reports"
+
+# ============================================================================
+# DATA SOURCES
+# ============================================================================
+data_sources:
+  zones:
+    name: "Local Authority Districts (LAD)"
+    url: "https://geoportal.statistics.gov.uk/datasets/local-authority-districts-december-2023-boundaries-uk-bfc"
+    type: "vector"
+    license: "OGL"
+    notes: "UK LAD boundaries for zoning backbone"
+  
+  wind_resource:
+    name: "Global Wind Atlas"
+    url: "https://globalwindatlas.info/"
+    type: "raster"
+    license: "CC-BY-4.0"
+    notes: "Mean wind speed at hub height"
+  
+  solar_resource:
+    name: "PVGIS / ERA5"
+    url: "https://re.jrc.ec.europa.eu/pvg_tools/en/"
+    type: "raster"
+    license: "Open"
+    notes: "Solar irradiance data"
+  
+  protected_areas:
+    name: "Natural England Protected Sites"
+    url: "https://naturalengland-defra.opendata.arcgis.com/"
+    type: "vector"
+    license: "OGL"
+    notes: "SSSI, SAC, SPA, National Parks, AONBs"
+  
+  substations:
+    name: "National Grid ESO"
+    url: "https://www.nationalgrideso.com/data-portal"
+    type: "vector"
+    license: "Open"
+    notes: "Transmission substations for grid access"
+
+# ============================================================================
+# TECHNOLOGY DEFINITIONS
+# ============================================================================
+technologies:
+  offshore_wind_fixed:
+    full_name: "Offshore Wind (Fixed)"
+    category: "generation"
+    units: "GW"
+    geography: "offshore"
+    depth_range: [0, 50]  # meters
+    enabled: true
+  
+  offshore_wind_floating:
+    full_name: "Offshore Wind (Floating)"
+    category: "generation"
+    units: "GW"
+    geography: "offshore"
+    depth_range: [50, 200]  # meters
+    enabled: true
+  
+  onshore_wind:
+    full_name: "Onshore Wind"
+    category: "generation"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+  
+  solar_ground:
+    full_name: "Solar (Ground Mount)"
+    category: "generation"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+  
+  bess:
+    full_name: "Battery Energy Storage (Short Duration)"
+    category: "storage"
+    units: "GWh"
+    geography: "onshore"
+    enabled: true
+  
+  ldes:
+    full_name: "Long Duration Energy Storage"
+    category: "storage"
+    units: "GWh"
+    geography: "onshore"
+    enabled: true
+  
+  nuclear:
+    full_name: "Nuclear"
+    category: "generation"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+  
+  gas_ccus:
+    full_name: "Gas with CCUS"
+    category: "generation"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+  
+  hydrogen_production:
+    full_name: "Hydrogen Production (Electrolysis)"
+    category: "hydrogen"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+  
+  hydrogen_storage:
+    full_name: "Hydrogen Storage"
+    category: "hydrogen"
+    units: "kt"
+    geography: "onshore"
+    enabled: true
+  
+  interconnectors:
+    full_name: "Interconnector Connection Zones"
+    category: "network"
+    units: "GW"
+    geography: "coastal"
+    enabled: true
+  
+  flexible_demand:
+    full_name: "Flexible Demand / Data Centres"
+    category: "demand"
+    units: "GW"
+    geography: "onshore"
+    enabled: true
+
+# ============================================================================
+# SUITABILITY SCORING WEIGHTS (MCA)
+# Weights sum to 1.0 for each technology
+# ============================================================================
+scoring_weights:
+  offshore_wind_fixed:
+    wind_resource: 0.40
+    water_depth_suitability: 0.20
+    distance_to_grid: 0.20
+    constraint_absence: 0.20
+  
+  offshore_wind_floating:
+    wind_resource: 0.45
+    water_depth_suitability: 0.15
+    distance_to_grid: 0.20
+    constraint_absence: 0.20
+  
+  onshore_wind:
+    wind_resource: 0.35
+    distance_to_grid: 0.25
+    constraint_absence: 0.25
+    settlement_buffer: 0.15
+  
+  solar_ground:
+    solar_resource: 0.35
+    land_availability: 0.25
+    distance_to_grid: 0.20
+    constraint_absence: 0.20
+  
+  bess:
+    distance_to_grid: 0.50
+    land_availability: 0.30
+    constraint_absence: 0.20
+  
+  ldes:
+    geological_suitability: 0.40
+    distance_to_grid: 0.30
+    constraint_absence: 0.30
+  
+  nuclear:
+    cooling_water_access: 0.30
+    distance_to_grid: 0.25
+    constraint_absence: 0.25
+    seismic_stability: 0.20
+  
+  gas_ccus:
+    co2_storage_proximity: 0.35
+    distance_to_grid: 0.30
+    constraint_absence: 0.20
+    industrial_cluster: 0.15
+  
+  hydrogen_production:
+    renewable_resource: 0.30
+    distance_to_grid: 0.25
+    water_availability: 0.20
+    h2_demand_proximity: 0.25
+  
+  hydrogen_storage:
+    geological_suitability: 0.50
+    h2_demand_proximity: 0.30
+    constraint_absence: 0.20
+  
+  interconnectors:
+    coastal_access: 0.35
+    distance_to_grid: 0.35
+    seabed_suitability: 0.30
+  
+  flexible_demand:
+    grid_strength: 0.40
+    connectivity_index: 0.30
+    constraint_absence: 0.30
+
+# ============================================================================
+# BUILD CAPACITY DENSITY ASSUMPTIONS
+# Maximum deployable capacity per unit area
+# ============================================================================
+capacity_density:
+  offshore_wind_fixed:
+    mw_per_km2: 5.0
+    utilization_factor: 0.7  # Account for spacing, exclusions
+  
+  offshore_wind_floating:
+    mw_per_km2: 4.0
+    utilization_factor: 0.6
+  
+  onshore_wind:
+    mw_per_km2: 8.0
+    utilization_factor: 0.3  # Lower due to setbacks
+  
+  solar_ground:
+    mw_per_km2: 40.0
+    utilization_factor: 0.2  # Agricultural coexistence
+  
+  bess:
+    mwh_per_km2: 500.0
+    utilization_factor: 0.05  # Very compact
+  
+  ldes:
+    mwh_per_km2: 100.0
+    utilization_factor: 0.01  # Site-specific
+  
+  nuclear:
+    mw_per_km2: 1000.0
+    max_per_zone_gw: 3.2  # Typical site limit
+    utilization_factor: 0.001
+  
+  gas_ccus:
+    mw_per_km2: 200.0
+    max_per_zone_gw: 2.0
+    utilization_factor: 0.01
+  
+  hydrogen_production:
+    mw_per_km2: 50.0
+    utilization_factor: 0.05
+  
+  hydrogen_storage:
+    kt_per_site: 50.0
+    max_sites_per_zone: 2
+  
+  interconnectors:
+    mw_per_landing: 2000.0
+    max_landings_per_zone: 2
+  
+  flexible_demand:
+    mw_per_km2: 100.0
+    utilization_factor: 0.02
+
+# ============================================================================
+# COST COEFFICIENTS (Proxy values, £m/GW or £m/GWh)
+# Used in optimisation objective function
+# ============================================================================
+cost_coefficients:
+  capex:  # £m per GW or GWh
+    offshore_wind_fixed: 2800
+    offshore_wind_floating: 3500
+    onshore_wind: 1200
+    solar_ground: 450
+    bess: 150  # per GWh
+    ldes: 400  # per GWh
+    nuclear: 8000
+    gas_ccus: 1500
+    hydrogen_production: 600
+    hydrogen_storage: 50  # per kt
+    interconnectors: 1000
+    flexible_demand: 100
+  
+  opex_annual_pct:  # % of capex
+    offshore_wind_fixed: 2.5
+    offshore_wind_floating: 3.0
+    onshore_wind: 2.0
+    solar_ground: 1.5
+    bess: 2.0
+    ldes: 1.5
+    nuclear: 2.0
+    gas_ccus: 3.0
+    hydrogen_production: 3.5
+    hydrogen_storage: 1.0
+    interconnectors: 1.5
+    flexible_demand: 5.0
+  
+  network_penalty_per_km: 0.5  # £m per km from grid
+  constraint_penalty_multiplier: 1.5  # Multiplier for protected areas
+
+# ============================================================================
+# DEMAND SCENARIOS
+# Multipliers relative to base year demand
+# ============================================================================
+demand_scenarios:
+  baseline:
+    2030: 1.15
+    2035: 1.30
+    2040: 1.50
+    2050: 1.80
+  
+  high_electrification:
+    2030: 1.25
+    2035: 1.50
+    2040: 1.85
+    2050: 2.30
+  
+  hydrogen_economy:
+    2030: 1.20
+    2035: 1.45
+    2040: 1.75
+    2050: 2.10
+
+# ============================================================================
+# CONSTRAINT EXCLUSIONS
+# Areas where development is prohibited or heavily penalized
+# ============================================================================
+exclusions:
+  hard:  # Zero build allowed
+    - "SSSI"
+    - "SAC"
+    - "SPA"
+    - "National_Park"
+    - "AONB"
+    - "Ramsar"
+  
+  soft:  # Reduced suitability score
+    - "Green_Belt"
+    - "Grade_1_Agricultural"
+    - "Heritage_Site"
+
+# ============================================================================
+# OPTIMISATION PARAMETERS
+# ============================================================================
+optimisation:
+  solver: "scipy"  # or "cvxpy" if available
+  max_iterations: 10000
+  tolerance: 1e-6
+  
+  # Pathway options to generate
+  pathways:
+    cost_minimising:
+      constraint_weight: 0.1
+      diversity_weight: 0.1
+    
+    constraint_minimising:
+      constraint_weight: 0.6
+      diversity_weight: 0.2
+    
+    balanced:
+      constraint_weight: 0.3
+      diversity_weight: 0.3
+  
+  # Build rate constraints (GW per year maximum)
+  build_rates:
+    offshore_wind_fixed: 3.0
+    offshore_wind_floating: 1.5
+    onshore_wind: 1.5
+    solar_ground: 5.0
+    bess: 5.0
+    ldes: 2.0
+    nuclear: 0.5
+    gas_ccus: 1.0
+    hydrogen_production: 2.0
+    hydrogen_storage: 20.0  # kt
+    interconnectors: 2.0
+    flexible_demand: 2.0
+  
+  # Technology mix targets (minimum % of total capacity by 2050)
+  diversity_targets:
+    renewables_min_pct: 70
+    storage_min_pct: 10
+    firm_capacity_min_pct: 15
+
+# ============================================================================
+# MAPPING AND VISUALIZATION
+# ============================================================================
+visualization:
+  map_crs: "EPSG:27700"
+  color_scheme: "viridis"
+  figure_dpi: 150
+  choropleth_bins: 10
+  export_formats: ["png", "html"]

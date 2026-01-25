@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Data files (keep structure but not data)
+data/raw/**/
+!data/raw/.gitkeep
+data/interim/**/
+!data/interim/.gitkeep
+data/processed/**/
+!data/processed/.gitkeep
+
+# Large generated files
+*.tif
+*.npy
+*.gpkg
+*.parquet
+*.pkl
+
+# Keep output structure but not generated files
+outputs/analysis/ssep_spatial_engine/**/*.parquet
+outputs/analysis/ssep_spatial_engine/**/*.csv
+outputs/analysis/ssep_spatial_engine/**/*.png
+outputs/analysis/ssep_spatial_engine/**/*.html
+!outputs/analysis/ssep_spatial_engine/01_catalog/data_catalog.csv
+
+# Logs
+*.log
+pipeline.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary
+tmp/
+temp/
+*.tmp

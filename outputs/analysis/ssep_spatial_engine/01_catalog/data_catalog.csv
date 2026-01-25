@@ -1,0 +1,14 @@
+source,dataset,type,url,license,as_of_date,geography,CRS,refresh_cadence,notes
+ONS_Geoportal,Local_Authority_Districts_2023,vector,https://geoportal.statistics.gov.uk/datasets/local-authority-districts-december-2023-boundaries-uk-bfc,OGL,2024-01-01,onshore,EPSG:27700,annual,UK LAD boundaries for zoning backbone
+BEIS,Subnational_Electricity_Consumption,tabular,https://www.gov.uk/government/statistics/regional-and-local-authority-electricity-consumption-statistics,OGL,2024-01-01,onshore,N/A,annual,Baseline electricity demand by LAD
+BEIS,REPD,tabular,https://www.gov.uk/government/publications/renewable-energy-planning-database-monthly-extract,OGL,2024-01-01,both,EPSG:4326,monthly,Renewable Energy Planning Database for calibration
+Global_Wind_Atlas,Wind_Speed_100m,raster,https://globalwindatlas.info/en/download/gis-files,CC-BY-4.0,2024-01-01,both,EPSG:4326,static,Mean wind speed at 100m hub height
+PVGIS,Solar_Irradiance,raster,https://re.jrc.ec.europa.eu/pvg_tools/en/,Open,2024-01-01,both,EPSG:4326,static,Global horizontal irradiance
+Natural_England,Protected_Areas,vector,https://naturalengland-defra.opendata.arcgis.com/,OGL,2024-01-01,onshore,EPSG:27700,quarterly,SSSI SAC SPA National Parks AONBs combined
+MMO,Marine_Protected_Areas,vector,https://www.gov.uk/guidance/marine-protected-areas-overview,OGL,2024-01-01,offshore,EPSG:4326,annual,MCZs and marine SPAs
+MMO,Shipping_Lanes,vector,PLACEHOLDER,OGL,2024-01-01,offshore,EPSG:4326,annual,PLACEHOLDER - Major shipping routes
+NGESO,Transmission_Substations,vector,https://www.nationalgrideso.com/data-portal,Open,2024-01-01,both,EPSG:27700,quarterly,Major transmission network nodes
+NGESO,Grid_Supply_Points,tabular,https://www.nationalgrideso.com/data-portal,Open,2024-01-01,onshore,EPSG:27700,quarterly,Grid supply point capacities
+BGS,Geology_Simplified,vector,https://www.bgs.ac.uk/datasets/bgs-geology-50k-digmapgb/,OGL,2024-01-01,onshore,EPSG:27700,static,Simplified geology for storage potential
+BEIS,Industrial_Clusters,vector,PLACEHOLDER,OGL,2024-01-01,onshore,EPSG:27700,annual,PLACEHOLDER - Major industrial hydrogen demand clusters
+EMR,Bathymetry,raster,https://www.emodnet-bathymetry.eu/,Open,2024-01-01,offshore,EPSG:4326,annual,Seabed depth for offshore wind siting
