@@ -21,6 +21,7 @@ from ..utils import (
     load_config, ensure_dir, get_project_root,
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import fetch_repd_hydrogen, fetch_repd_storage
 
 # GB bounding box
 GB_BBOX = (-200000, -50000, 700000, 1300000)
@@ -251,10 +252,20 @@ def create_synthetic_ldes_potential(
 
 def ingest_hydrogen(
     config: Optional[dict] = None,
-    use_synthetic: bool = True
+    use_synthetic: bool = True,
+    cache_dir: Path = None
 ) -> Tuple[dict, DatasetInfo]:
     """
     Ingest hydrogen and long-duration storage data.
+    
+    Parameters
+    ----------
+    config : dict, optional
+        Configuration dictionary
+    use_synthetic : bool, default=True
+        If True, create synthetic data. If False, attempt to fetch real REPD data.
+    cache_dir : Path, optional
+        Directory for caching downloaded data
     
     Returns
     -------
@@ -272,37 +283,186 @@ def ingest_hydrogen(
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'hydrogen' / get_date_str())
     
-    if use_synthetic:
-        demand_clusters = create_synthetic_h2_demand_clusters()
-        storage_sites = create_synthetic_h2_storage_potential()
-        ldes_sites = create_synthetic_ldes_potential()
-        source = "synthetic_placeholder"
-        notes = "Synthetic H2 demand clusters, storage, and LDES sites"
-    else:
-        try:
-            demand_path = raw_dir / 'h2_demand_clusters.gpkg'
-            if demand_path.exists():
-                demand_clusters = gpd.read_file(demand_path)
-                storage_sites = gpd.read_file(raw_dir / 'h2_storage.gpkg')
-                ldes_sites = gpd.read_file(raw_dir / 'ldes_sites.gpkg')
-                source = "BEIS_BGS"
-                notes = "Loaded from local cache"
-            else:
-                logger.warning("Hydrogen data not found, creating synthetic")
-                demand_clusters = create_synthetic_h2_demand_clusters()
-                storage_sites = create_synthetic_h2_storage_potential()
-                ldes_sites = create_synthetic_ldes_potential()
-                source = "synthetic_placeholder"
-                notes = "Real data unavailable, using synthetic"
-        except Exception as e:
-            logger.error(f"Error loading hydrogen data: {e}")
-            demand_clusters = create_synthetic_h2_demand_clusters()
-            storage_sites = create_synthetic_h2_storage_potential()
-            ldes_sites = create_synthetic_ldes_potential()
-            source = "synthetic_placeholder"
-            notes = f"Error: {e}, using synthetic"
+    if not cache_dir:
+        cache_dir = project_root / 'data' / 'cache'
     
-    # Save
+    # Initialize with defaults
+    repd_available = False
+    demand_clusters = None
+    storage_sites = None
+    ldes_sites = None
+    
+    if not use_synthetic:
+        logger.info("Attempting to fetch real hydrogen data from REPD...")
+        repd_data = fetch_repd_hydrogen(cache_dir=cache_dir)
+        
+        if repd_data is not None and len(repd_data) > 0:
+            repd_available = True
+            logger.info(f"✓ Fetched {len(repd_data)} hydrogen projects from REPD")
+            
+            # Convert to GeoDataFrame
+            repd_gdf = gpd.GeoDataFrame(
+                repd_data,
+                geometry=gpd.points_from_xy(repd_data['lon'], repd_data['lat']),
+                crs="EPSG:4326"
+            ).to_crs("EPSG:27700")
+            
+            # Separate by technology type and development status
+            # Demand clusters = operational or under construction hydrogen production
+            production_mask = (
+                (repd_gdf['technology_type'].str.contains('Hydrogen', case=False, na=False)) &
+                (repd_gdf['status_short'].isin(['Operational', 'Under Construction', 'Awaiting Construction']))
+            )
+            
+            if production_mask.sum() > 0:
+                production_sites = repd_gdf[production_mask].copy()
+                
+                # Create demand clusters from production sites (add buffer for demand area)
+                demand_clusters_list = []
+                for idx, row in production_sites.iterrows():
+                    # 5km radius buffer around production site
+                    buffer_geom = row.geometry.buffer(5000)
+                    
+                    demand_clusters_list.append({
+                        'cluster_id': f"REPD_{row['ref_id']}",
+                        'name': row['site_name'],
+                        'industry_type': 'Hydrogen_Production',
+                        'demand_level': 'medium' if pd.isna(row['capacity_mw']) or row['capacity_mw'] < 10 else 'high',
+                        'h2_demand_tpa': row['capacity_mw'] * 1000 if pd.notna(row['capacity_mw']) else 5000,  # Rough estimate
+                        'operator': row.get('operator', 'Unknown'),
+                        'status': row['status_short'],
+                        'geometry': buffer_geom,
+                        'area_km2': buffer_geom.area / 1e6,
+                        'source': 'REPD'
+                    })
+                
+                demand_clusters = gpd.GeoDataFrame(demand_clusters_list, crs="EPSG:27700")
+                logger.info(f"Created {len(demand_clusters)} H2 demand clusters from REPD production sites")
+            
+            # Storage sites = planned/potential hydrogen storage
+            storage_mask = (
+                (repd_gdf['storage_type'].notna()) |
+                (repd_gdf['technology_type'].str.contains('storage', case=False, na=False))
+            )
+            
+            if storage_mask.sum() > 0:
+                storage_projects = repd_gdf[storage_mask].copy()
+                
+                storage_sites_list = []
+                for idx, row in storage_projects.iterrows():
+                    buffer_geom = row.geometry.buffer(2000)  # 2km buffer
+                    
+                    storage_sites_list.append({
+                        'site_id': f"REPD_STORAGE_{row['ref_id']}",
+                        'name': row['site_name'],
+                        'storage_type': row.get('storage_type', 'Unknown'),
+                        'capacity_level': 'medium',
+                        'capacity_kt': row['capacity_mw'] * 10 if pd.notna(row['capacity_mw']) else 50,  # Estimate
+                        'suitability_score': 75.0,
+                        'development_status': row['status_short'].lower(),
+                        'geometry': buffer_geom,
+                        'area_km2': buffer_geom.area / 1e6,
+                        'source': 'REPD'
+                    })
+                
+                storage_sites = gpd.GeoDataFrame(storage_sites_list, crs="EPSG:27700")
+                logger.info(f"Created {len(storage_sites)} H2 storage sites from REPD")
+            
+            # Save REPD data for reference
+            repd_gdf.to_file(raw_dir / 'repd_hydrogen_projects.gpkg', driver='GPKG')
+            logger.info(f"Saved REPD hydrogen projects to {raw_dir / 'repd_hydrogen_projects.gpkg'}")
+    
+    # Fetch LDES projects from REPD
+    ldes_sites = None
+    repd_ldes = fetch_repd_storage(cache_dir=cache_dir, storage_type='ldes')
+    
+    if repd_ldes is not None and len(repd_ldes) > 0:
+        logger.info(f"✓ Fetched {len(repd_ldes)} LDES projects from REPD")
+        
+        # Convert to GeoDataFrame
+        ldes_gdf = gpd.GeoDataFrame(
+            repd_ldes,
+            geometry=gpd.points_from_xy(repd_ldes['lon'], repd_ldes['lat']),
+            crs="EPSG:4326"
+        ).to_crs("EPSG:27700")
+        
+        # Create LDES sites from REPD projects
+        ldes_sites_list = []
+        for idx, row in ldes_gdf.iterrows():
+            # Classify LDES type
+            tech = str(row['technology_type']).lower()
+            if 'pumped' in tech:
+                ldes_type = 'Pumped_Hydro'
+                description = 'Pumped storage hydroelectricity'
+            elif 'compressed air' in tech:
+                ldes_type = 'CAES'
+                description = 'Compressed air energy storage'
+            elif 'liquid air' in tech:
+                ldes_type = 'LAES'
+                description = 'Liquid air energy storage'
+            elif 'flow' in tech:
+                ldes_type = 'Flow_Battery'
+                description = 'Flow battery (vanadium/zinc)'
+            else:
+                ldes_type = 'Other_LDES'
+                description = str(row['technology_type'])
+            
+            # Create buffer geometry (1km radius)
+            buffer_geom = row.geometry.buffer(1000)
+            
+            # Estimate duration (hours) from technology type
+            if ldes_type == 'Pumped_Hydro':
+                duration = np.random.choice([4, 8, 12])  # Typical pumped hydro
+            elif ldes_type in ['CAES', 'LAES']:
+                duration = np.random.choice([8, 12, 24])  # Long duration
+            elif ldes_type == 'Flow_Battery':
+                duration = np.random.choice([4, 8, 12])
+            else:
+                duration = 8
+            
+            # Convert MW to GWh (capacity * duration)
+            capacity_gwh = (row['capacity_mw'] / 1000) * duration if pd.notna(row['capacity_mw']) else 0.5
+            
+            ldes_sites_list.append({
+                'site_id': f"REPD_LDES_{row['ref_id']}",
+                'name': row['site_name'],
+                'ldes_type': ldes_type,
+                'description': description,
+                'capacity_gwh': round(capacity_gwh, 2),
+                'duration_hours': duration,
+                'suitability_score': 80.0 if row['status_short'] == 'Operational' else 60.0,
+                'operator': row.get('operator', 'Unknown'),
+                'status': row.get('status_short', 'Unknown'),
+                'geometry': buffer_geom,
+                'area_km2': buffer_geom.area / 1e6,
+                'source': 'REPD'
+            })
+        
+        ldes_sites = gpd.GeoDataFrame(ldes_sites_list, crs="EPSG:27700")
+        logger.info(f"Created {len(ldes_sites)} LDES sites from REPD")
+        
+        # Save REPD LDES data
+        ldes_gdf.to_file(raw_dir / 'repd_ldes_projects.gpkg', driver='GPKG')
+        logger.info(f"Saved REPD LDES projects to {raw_dir / 'repd_ldes_projects.gpkg'}")
+    
+    # Create synthetic data for missing components
+    if demand_clusters is None or len(demand_clusters) == 0:
+        logger.info("Creating synthetic H2 demand clusters...")
+        demand_clusters = create_synthetic_h2_demand_clusters()
+        source = "synthetic_placeholder"
+    else:
+        source = "REPD_Hydrogen_Projects"
+    
+    if storage_sites is None or len(storage_sites) == 0:
+        logger.info("Creating synthetic H2 storage sites...")
+        storage_sites = create_synthetic_h2_storage_potential()
+    
+    # LDES - use REPD data if available, otherwise synthetic
+    if ldes_sites is None or len(ldes_sites) == 0:
+        logger.info("Creating synthetic LDES sites...")
+        ldes_sites = create_synthetic_ldes_potential()
+    
+    # Save all components
     demand_clusters.to_file(raw_dir / 'h2_demand_clusters.gpkg', driver='GPKG')
     storage_sites.to_file(raw_dir / 'h2_storage_potential.gpkg', driver='GPKG')
     ldes_sites.to_file(raw_dir / 'ldes_sites.gpkg', driver='GPKG')
@@ -312,6 +472,23 @@ def ingest_hydrogen(
         'storage_sites': storage_sites,
         'ldes_sites': ldes_sites
     }
+    
+    # Build notes
+    notes_parts = []
+    if repd_available:
+        notes_parts.append(f"Real hydrogen data from REPD ({len(demand_clusters)} demand clusters from production sites)")
+    else:
+        notes_parts.append("Synthetic H2 demand clusters")
+    
+    notes_parts.append(f"{len(storage_sites)} storage sites")
+    
+    # Check if LDES is from REPD
+    if ldes_sites is not None and len(ldes_sites) > 0 and 'source' in ldes_sites.columns and (ldes_sites['source'] == 'REPD').any():
+        notes_parts.append(f"{len(ldes_sites)} LDES sites from REPD")
+    else:
+        notes_parts.append(f"{len(ldes_sites)} LDES sites (synthetic)")
+    
+    notes = " | ".join(notes_parts)
     
     info = DatasetInfo(
         name='hydrogen',

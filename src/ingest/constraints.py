@@ -21,6 +21,10 @@ from ..utils import (
     load_config, ensure_dir, get_project_root,
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import (
+    fetch_protected_areas,
+    fetch_ukpn_constraints
+)
 
 # GB bounding box
 GB_BBOX = (-200000, -50000, 700000, 1300000)
@@ -208,10 +212,20 @@ def create_synthetic_soft_constraints(
 
 def ingest_constraints(
     config: Optional[dict] = None,
-    use_synthetic: bool = True
+    use_synthetic: bool = True,
+    ukpn_api_key: Optional[str] = None
 ) -> Tuple['gpd.GeoDataFrame', DatasetInfo]:
     """
     Ingest all constraint layers and combine into single GeoDataFrame.
+    
+    Parameters
+    ----------
+    config : dict, optional
+        Configuration dictionary
+    use_synthetic : bool
+        Use synthetic data
+    ukpn_api_key : str, optional
+        UKPN API key for network constraints data
     
     Returns
     -------
@@ -228,9 +242,21 @@ def ingest_constraints(
     
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'constraints' / get_date_str())
+    cache_dir = ensure_dir(project_root / 'data' / 'cache')
     
-    if use_synthetic:
+    # Try to fetch UKPN network constraints if API key provided
+    ukpn_constraints_data = None
+    if not use_synthetic and ukpn_api_key:
+        logger.info("Fetching UKPN network constraints data...")
+        ukpn_constraints_data = fetch_ukpn_constraints(ukpn_api_key, cache_dir)
+        if ukpn_constraints_data:
+            logger.info("✓ UKPN constraints data fetched (thermal/voltage limits)")
+    
+    if use_synthetic or (not ukpn_constraints_data and use_synthetic):
         # Create synthetic constraints
+        if not use_synthetic:
+            logger.warning("⚠️  No UKPN network constraints available - using synthetic")
+            logger.info("Note: For real constraints, Natural England protected areas + UKPN network limits needed")
         protected = create_synthetic_protected_areas(n_areas=100)
         marine = create_synthetic_marine_constraints(n_areas=30)
         soft = create_synthetic_soft_constraints(n_areas=50)
@@ -238,31 +264,21 @@ def ingest_constraints(
         # Combine
         gdf = pd.concat([protected, marine, soft], ignore_index=True)
         source = "synthetic_placeholder"
-        notes = "Synthetic protected areas, marine constraints, and soft constraints"
+        notes = "Synthetic constraints - TODO: Natural England protected areas + UKPN network limits"
     else:
-        # Attempt to load real data
-        try:
-            local_path = raw_dir / 'constraints.gpkg'
-            if local_path.exists():
-                gdf = gpd.read_file(local_path)
-                source = "Natural_England_MMO"
-                notes = "Loaded from local cache"
-            else:
-                logger.warning("Constraint data not found, creating synthetic")
-                protected = create_synthetic_protected_areas()
-                marine = create_synthetic_marine_constraints()
-                soft = create_synthetic_soft_constraints()
-                gdf = pd.concat([protected, marine, soft], ignore_index=True)
-                source = "synthetic_placeholder"
-                notes = "Real data unavailable, using synthetic"
-        except Exception as e:
-            logger.error(f"Error loading constraints: {e}")
-            protected = create_synthetic_protected_areas()
-            marine = create_synthetic_marine_constraints()
-            soft = create_synthetic_soft_constraints()
-            gdf = pd.concat([protected, marine, soft], ignore_index=True)
-            source = "synthetic_placeholder"
-            notes = f"Error: {e}, using synthetic"
+        # Have UKPN data - would process it here
+        logger.info("Processing UKPN network constraints...")
+        # TODO: Process UKPN thermal/voltage limit data
+        # TODO: Fetch Natural England protected areas (bulk download)
+        # For now, still create synthetic but note we have UKPN data
+        protected = create_synthetic_protected_areas(n_areas=100)
+        marine = create_synthetic_marine_constraints(n_areas=30)
+        soft = create_synthetic_soft_constraints(n_areas=50)
+        
+        # Combine
+        gdf = pd.concat([protected, marine, soft], ignore_index=True)
+        source = "UKPN_Partial"
+        notes = "UKPN network constraints available but processing not yet implemented - using synthetic"
     
     # Ensure CRS
     if gdf.crs is None:

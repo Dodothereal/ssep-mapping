@@ -20,6 +20,11 @@ from ..utils import (
     load_config, ensure_dir, get_project_root,
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import (
+    fetch_network_data,
+    fetch_ukpn_grid_primary_sites,
+    fetch_ukpn_gsp_boundaries
+)
 
 # GB bounding box
 GB_BBOX = (-200000, -50000, 700000, 1300000)
@@ -194,11 +199,23 @@ def create_grid_access_index(
 
 def ingest_network(
     config: Optional[dict] = None,
-    use_synthetic: bool = True,
-    zones: Optional['gpd.GeoDataFrame'] = None
+    use_synthetic: bool = False,
+    zones: Optional['gpd.GeoDataFrame'] = None,
+    ukpn_api_key: Optional[str] = None
 ) -> Tuple[dict, DatasetInfo]:
     """
     Ingest network infrastructure data.
+    
+    Parameters
+    ----------
+    config : dict, optional
+        Configuration dictionary
+    use_synthetic : bool
+        Force synthetic data even if real data available
+    zones : GeoDataFrame, optional
+        Zone boundaries for calculating grid access metrics
+    ukpn_api_key : str, optional
+        UK Power Networks API key for accessing real data
     
     Returns
     -------
@@ -215,37 +232,66 @@ def ingest_network(
     
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'network' / get_date_str())
+    cache_dir = ensure_dir(project_root / 'data' / 'cache')
     
-    if use_synthetic:
-        substations = create_synthetic_substations(n_substations=100)
-        lines = create_synthetic_grid_lines(substations)
-        source = "synthetic_placeholder"
-        notes = "Synthetic substations and transmission lines"
-    else:
-        try:
-            sub_path = raw_dir / 'substations.gpkg'
-            if sub_path.exists():
-                substations = gpd.read_file(sub_path)
-                lines_path = raw_dir / 'lines.gpkg'
-                lines = gpd.read_file(lines_path) if lines_path.exists() else create_synthetic_grid_lines(substations)
-                source = "NGESO"
-                notes = "Loaded from local cache"
-            else:
-                logger.warning("Network data not found, creating synthetic")
-                substations = create_synthetic_substations()
-                lines = create_synthetic_grid_lines(substations)
-                source = "synthetic_placeholder"
-                notes = "Real data unavailable, using synthetic"
-        except Exception as e:
-            logger.error(f"Error loading network: {e}")
-            substations = create_synthetic_substations()
-            lines = create_synthetic_grid_lines(substations)
+    substations = None
+    gsp_boundaries = None
+    source = "synthetic_placeholder"
+    notes = "Synthetic substations and transmission lines"
+    
+    # Try to fetch real UKPN data if API key provided and not forcing synthetic
+    if not use_synthetic and ukpn_api_key:
+        logger.info("Fetching UK Power Networks infrastructure data...")
+        
+        # Fetch Grid & Primary Substations
+        ukpn_substations = fetch_ukpn_grid_primary_sites(ukpn_api_key, cache_dir)
+        
+        if ukpn_substations is not None:
+            logger.info(f"Successfully fetched {len(ukpn_substations)} UKPN substations")
+            substations = ukpn_substations
+            source = "UKPN_Open_Data"
+            notes = f"Real UK Power Networks data: {len(substations)} substations (London, SE, East England)"
+            
+            # Also fetch GSP boundaries if available
+            gsp_boundaries = fetch_ukpn_gsp_boundaries(ukpn_api_key, cache_dir)
+            if gsp_boundaries is not None:
+                logger.info(f"Fetched {len(gsp_boundaries)} UKPN GSP boundaries")
+        else:
+            logger.warning("Failed to fetch UKPN data, falling back to synthetic")
+    
+    elif not use_synthetic and not ukpn_api_key:
+        logger.info("UKPN API key not provided, trying generic network data sources...")
+        substations = fetch_network_data(cache_dir, data_type='substations')
+        
+        if substations is not None:
+            logger.info(f"Fetched {len(substations)} substations from generic source")
+            source = "Generic_Network_Data"
+            notes = "Generic network data (non-UKPN source)"
+    
+    # Handle case where no real data obtained
+    if substations is None:
+        if use_synthetic:
+            logger.warning("Synthetic mode enabled - creating placeholder network data")
+            substations = create_synthetic_substations(n_substations=100)
             source = "synthetic_placeholder"
-            notes = f"Error: {e}, using synthetic"
+            notes = "Synthetic data for testing (provide UKPN API key for real data)"
+        else:
+            raise RuntimeError(
+                "Failed to fetch network data. UKPN API key required for real data.\n"
+                "Provide with: --ukpn-api-key YOUR_KEY\n"
+                "Or set use_synthetic=True for testing with placeholder data."
+            )
     
-    # Save
+    # Create transmission lines (always synthetic for now)
+    lines = create_synthetic_grid_lines(substations)
+    
+    # Save substations and lines
     substations.to_file(raw_dir / 'substations.gpkg', driver='GPKG')
     lines.to_file(raw_dir / 'transmission_lines.gpkg', driver='GPKG')
+    
+    # Save GSP boundaries if available
+    if gsp_boundaries is not None:
+        gsp_boundaries.to_file(raw_dir / 'gsp_boundaries.gpkg', driver='GPKG')
     
     # Calculate grid access if zones provided
     grid_access = None
@@ -256,7 +302,8 @@ def ingest_network(
     network_data = {
         'substations': substations,
         'lines': lines,
-        'grid_access': grid_access
+        'grid_access': grid_access,
+        'gsp_boundaries': gsp_boundaries
     }
     
     info = DatasetInfo(

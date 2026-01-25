@@ -13,6 +13,22 @@ general:
   base_year: 2024
 
 # ============================================================================
+# DATA SOURCE API KEYS
+# ============================================================================
+api_keys:
+  # UK Power Networks Open Data Portal
+  # Get your key at: https://ukpowernetworks.opendatasoft.com/
+  ukpn: "50b5cbd3462557aa5a383c378cf4e75f2f00fac1f98f4ca02a0c28e8"
+  
+  # renewables.ninja (for wind/solar resource data)
+  # Register at: https://www.renewables.ninja/register
+  renewables_ninja: "195e1aa5922b5eb34f343b444fdc403be28d01f0"  # Add your token here
+  
+  # Copernicus Climate Data Store (for ERA5 data)
+  # Register at: https://cds.climate.copernicus.eu/
+  copernicus_cds: null  # Add your API key here
+
+# ============================================================================
 # SPATIAL BOUNDARIES (meters in EPSG:27700)
 # ============================================================================
 spatial:

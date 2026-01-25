@@ -1,0 +1,21 @@
+# SSEP Spatial Engine Configuration Template
+# Copy this to config.yaml and add your API keys
+
+# ============================================================================
+# DATA SOURCE API KEYS
+# ============================================================================
+api_keys:
+  # UK Power Networks Open Data Portal
+  # Get your key at: https://ukpowernetworks.opendatasoft.com/
+  ukpn: "YOUR_UKPN_API_KEY_HERE"
+  
+  # renewables.ninja (for wind/solar resource data)
+  # Register at: https://www.renewables.ninja/register
+  renewables_ninja: null  # Add your token here
+  
+  # Copernicus Climate Data Store (for ERA5 data)
+  # Register at: https://cds.climate.copernicus.eu/
+  copernicus_cds: null  # Add your API key here
+
+# Note: config.yaml is git-ignored to protect your API keys
+# This template is provided for reference

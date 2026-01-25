@@ -45,6 +45,9 @@ data/interim/**/
 data/processed/**/
 !data/processed/.gitkeep
 
+# Configuration with API keys (use config.template.yaml for reference)
+configs/config.yaml
+
 # Large generated files
 *.tif
 *.npy

@@ -46,6 +46,25 @@ python run_pipeline.py --phase 1  # Data ingestion only
 python run_pipeline.py --phase 4  # Suitability scoring only
 ```
 
+### Real vs Synthetic Data
+
+By default, the pipeline uses **synthetic (mock) data** for quick prototyping. To fetch **real data** from UK open sources:
+
+```bash
+# Test real data sources
+python test_data_sources.py
+
+# Modify ingestion in run_pipeline.py
+# Change use_synthetic=True to use_synthetic=False
+```
+
+**Real data sources implemented**:
+- ✅ ONS Local Authority District boundaries (fully automated)
+- ✅ Natural England protected areas (SSSI, SAC, SPA)
+- ⚠️ Network, demand, and resource data (requires API keys)
+
+See [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) for details on enabling real data.
+
 ### Output Locations
 
 After running, outputs are in `outputs/analysis/ssep_spatial_engine/`:

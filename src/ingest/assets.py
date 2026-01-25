@@ -20,6 +20,7 @@ from ..utils import (
     load_config, ensure_dir, get_project_root,
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import fetch_repd_renewable_assets
 
 # GB bounding box
 GB_BBOX = (-200000, -50000, 700000, 1300000)
@@ -106,10 +107,20 @@ def create_synthetic_assets(
 
 def ingest_assets(
     config: Optional[dict] = None,
-    use_synthetic: bool = True
+    use_synthetic: bool = True,
+    cache_dir: Path = None
 ) -> Tuple['gpd.GeoDataFrame', DatasetInfo]:
     """
     Ingest existing and pipeline renewable energy assets.
+    
+    Parameters
+    ----------
+    config : dict, optional
+        Configuration dictionary
+    use_synthetic : bool, default=True
+        If True, create synthetic data. If False, fetch from REPD.
+    cache_dir : Path, optional
+        Directory for caching downloaded data
     
     Returns
     -------
@@ -127,27 +138,76 @@ def ingest_assets(
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'assets' / get_date_str())
     
-    if use_synthetic:
+    if not cache_dir:
+        cache_dir = project_root / 'data' / 'cache'
+    
+    gdf = None
+    repd_available = False
+    
+    if not use_synthetic:
+        logger.info("Attempting to fetch real renewable assets from REPD...")
+        repd_data = fetch_repd_renewable_assets(cache_dir=cache_dir)
+        
+        if repd_data is not None and len(repd_data) > 0:
+            repd_available = True
+            logger.info(f"✓ Fetched {len(repd_data)} renewable assets from REPD")
+            
+            # Convert to GeoDataFrame
+            gdf = gpd.GeoDataFrame(
+                repd_data,
+                geometry=gpd.points_from_xy(repd_data['lon'], repd_data['lat']),
+                crs="EPSG:4326"
+            ).to_crs("EPSG:27700")
+            
+            # Standardize technology names
+            tech_mapping = {
+                'Wind Onshore': 'Onshore_Wind',
+                'Wind Offshore': 'Offshore_Wind',
+                'Solar Photovoltaics': 'Solar',
+                'Biomass': 'Biomass',
+                'Anaerobic Digestion': 'Biomass',
+                'EfW': 'Waste_to_Energy',
+                'Landfill Gas': 'Waste_to_Energy',
+                'Sewage Sludge Digestion': 'Biomass',
+                'Hydro': 'Hydro',
+                'Wave': 'Wave',
+                'Tidal': 'Tidal',
+                'Geothermal': 'Geothermal'
+            }
+            
+            gdf['technology'] = gdf['technology_type'].replace(tech_mapping, regex=True)
+            
+            # Standardize status names
+            gdf['status'] = gdf['status_short']
+            
+            # Add year_online from operational_date
+            if 'operational_date' in gdf.columns:
+                gdf['year_online'] = pd.to_datetime(gdf['operational_date'], errors='coerce').dt.year
+            else:
+                gdf['year_online'] = None
+            
+            # Keep relevant columns
+            cols_to_keep = ['ref_id', 'site_name', 'technology', 'capacity_mw', 'status', 
+                          'year_online', 'operator', 'county', 'region', 'geometry']
+            cols_to_keep = [c for c in cols_to_keep if c in gdf.columns]
+            gdf = gdf[cols_to_keep].copy()
+            
+            # Rename capacity column
+            if 'capacity_mw' in gdf.columns:
+                gdf = gdf.rename(columns={'capacity_mw': 'capacity_MW'})
+            
+            source = "REPD_Renewable_Assets"
+            notes = f"Real renewable assets from REPD: {(gdf['status'] == 'Operational').sum()} operational, {(gdf['status'] != 'Operational').sum()} pipeline"
+            
+            logger.info(f"  - Technology breakdown:")
+            for tech, count in gdf['technology'].value_counts().head(5).items():
+                logger.info(f"    • {tech}: {count} projects")
+    
+    if gdf is None or len(gdf) == 0:
+        logger.info("Creating synthetic renewable assets...")
         gdf = create_synthetic_assets(n_assets=500)
         source = "synthetic_placeholder"
         notes = "Synthetic REPD-like asset data"
-    else:
-        try:
-            local_path = raw_dir / 'repd.gpkg'
-            if local_path.exists():
-                gdf = gpd.read_file(local_path)
-                source = "BEIS_REPD"
-                notes = "Loaded from local cache"
-            else:
-                logger.warning("REPD data not found, creating synthetic")
-                gdf = create_synthetic_assets()
-                source = "synthetic_placeholder"
-                notes = "REPD unavailable, using synthetic"
-        except Exception as e:
-            logger.error(f"Error loading assets: {e}")
-            gdf = create_synthetic_assets()
-            source = "synthetic_placeholder"
-            notes = f"Error: {e}, using synthetic"
     
     # Ensure CRS
     if gdf.crs is None:

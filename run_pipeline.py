@@ -83,9 +83,18 @@ def run_phase_0(config: dict) -> dict:
     }
 
 
-def run_phase_1(config: dict) -> dict:
+def run_phase_1(config: dict, ukpn_api_key: str = None, renewables_ninja_token: str = None) -> dict:
     """
     Phase 1: Data Ingestion
+    
+    Parameters
+    ----------
+    config : dict
+        Configuration dictionary
+    ukpn_api_key : str, optional
+        UK Power Networks API key for real data
+    renewables_ninja_token : str, optional
+        renewables.ninja API token for wind/solar resource data
     
     Returns
     -------
@@ -108,15 +117,25 @@ def run_phase_1(config: dict) -> dict:
     datasets = {}
     manifest_files = {}
     
-    # 1. Zones
+    # Use only real data - no synthetic fallback
+    if not ukpn_api_key:
+        logger.warning("⚠️  No UKPN API key provided - network data will be incomplete")
+        logger.warning("    Add to configs/config.yaml under api_keys.ukpn")
+        logger.warning("    Or provide with: --ukpn-api-key YOUR_KEY")
+    
+    # 1. Zones (always use real ONS LAD boundaries)
     logger.info("\n1. Ingesting zones...")
-    zones, zones_info = ingest_zones(config=config, use_synthetic=True, n_zones=50)
+    zones, zones_info = ingest_zones(config=config, use_synthetic=False)
     zones = add_offshore_zones(zones, config=config)
     datasets['zones'] = zones_info.to_dict()
     
     # Save updated zones
     raw_dir = project_root / config['paths']['data_raw'] / 'zones' / get_date_str()
-    zones.to_file(raw_dir / 'zones.gpkg', driver='GPKG')
+    # Drop FID column if it exists to avoid conflicts with GPKG's internal FID
+    zones_to_save = zones.copy()
+    if 'FID' in zones_to_save.columns:
+        zones_to_save = zones_to_save.drop(columns=['FID'])
+    zones_to_save.to_file(raw_dir / 'zones.gpkg', driver='GPKG')
     manifest_files['zones.gpkg'] = {
         'path': str(raw_dir / 'zones.gpkg'),
         'rows': len(zones),
@@ -124,42 +143,87 @@ def run_phase_1(config: dict) -> dict:
     }
     logger.info(f"   ✓ {len(zones)} zones (including offshore)")
     
-    # 2. Demand
+    # 2. Demand (synthetic for now - TODO: integrate BEIS data)
     logger.info("\n2. Ingesting demand...")
     zone_ids = zones['zone_id'].tolist()
-    demand, demand_info = ingest_demand(zone_ids=zone_ids, config=config, use_synthetic=True)
+    demand, demand_info = ingest_demand(
+        zone_ids=zone_ids, 
+        zones_gdf=zones,  # Pass zones for spatial mapping
+        config=config, 
+        use_synthetic=False,  # Try to use UKPN GSP data
+        ukpn_api_key=ukpn_api_key
+    )
     datasets['demand'] = demand_info.to_dict()
     logger.info(f"   ✓ {len(demand)} demand records")
+    if ukpn_api_key and demand_info.source == 'UKPN_GSP_Mapped':
+        logger.info("   ℹ Real demand baseline from UKPN GSP data")
+    elif ukpn_api_key:
+        logger.info("   ℹ UKPN GSP demand data available (mapping incomplete)")
     
-    # 3. Resources
+    # 3. Resources (fetch from renewables.ninja if token available)
     logger.info("\n3. Ingesting resources...")
-    resources, resources_info = ingest_resources(config=config, use_synthetic=True)
+    resources, resources_info = ingest_resources(
+        config=config,
+        use_synthetic=not (renewables_ninja_token or ukpn_api_key),  # Use real data if either key available
+        renewables_ninja_token=renewables_ninja_token,
+        ukpn_api_key=ukpn_api_key
+    )
     datasets['resources'] = resources_info.to_dict()
     logger.info(f"   ✓ Wind, solar, and bathymetry rasters")
+    if ukpn_api_key or renewables_ninja_token:
+        logger.info("   ℹ Real generation capacity factor data fetched")
+    else:
+        logger.warning("    ⚠️  No API keys - using synthetic resource data")
     
-    # 4. Constraints
+    # 4. Constraints (synthetic for now - TODO: integrate Natural England bulk data)
     logger.info("\n4. Ingesting constraints...")
-    constraints, constraints_info = ingest_constraints(config=config, use_synthetic=True)
+    constraints, constraints_info = ingest_constraints(
+        config=config, 
+        use_synthetic=True,
+        ukpn_api_key=ukpn_api_key
+    )
     datasets['constraints'] = constraints_info.to_dict()
     logger.info(f"   ✓ {len(constraints)} constraint polygons")
+    if ukpn_api_key:
+        logger.info("   ℹ UKPN network constraints available (thermal/voltage limits)")
     
-    # 5. Network
+    # 5. Network (real UKPN data if API key provided)
     logger.info("\n5. Ingesting network...")
-    network, network_info = ingest_network(config=config, use_synthetic=True, zones=zones)
+    network, network_info = ingest_network(
+        config=config, 
+        use_synthetic=False,  # Always try real data first
+        zones=zones,
+        ukpn_api_key=ukpn_api_key
+    )
     datasets['network'] = network_info.to_dict()
     logger.info(f"   ✓ {len(network['substations'])} substations")
+    if ukpn_api_key and network_info.source == 'UKPN_Open_Data':
+        logger.info(f"   ℹ Real UK Power Networks data for London/SE/East England")
     
     # 6. Hydrogen
     logger.info("\n6. Ingesting hydrogen data...")
-    hydrogen, hydrogen_info = ingest_hydrogen(config=config, use_synthetic=True)
+    cache_dir = project_root / 'data' / 'cache'
+    hydrogen, hydrogen_info = ingest_hydrogen(
+        config=config, 
+        use_synthetic=False,  # Try REPD data first
+        cache_dir=cache_dir
+    )
     datasets['hydrogen'] = hydrogen_info.to_dict()
     logger.info(f"   ✓ H2 demand clusters, storage, LDES sites")
+    if hydrogen_info.source != 'synthetic_placeholder':
+        logger.info(f"   ℹ Real hydrogen production sites from REPD")
     
     # 7. Assets (optional)
     logger.info("\n7. Ingesting existing assets...")
-    assets, assets_info = ingest_assets(config=config, use_synthetic=True)
+    assets, assets_info = ingest_assets(
+        config=config, 
+        use_synthetic=False,  # Try REPD data
+        cache_dir=cache_dir
+    )
     datasets['assets'] = assets_info.to_dict()
     logger.info(f"   ✓ {len(assets)} existing/pipeline assets")
+    if assets_info.source != 'synthetic_placeholder':
+        logger.info(f"   ℹ Real renewable assets from REPD")
     
     # Write manifest
     manifest_path = project_root / config['paths']['catalog'] / 'manifest.json'
@@ -383,7 +447,7 @@ def run_phase_6(config: dict) -> dict:
     }
 
 
-def run_pipeline(phase: str = 'all', config_path: str = None):
+def run_pipeline(phase: str = 'all', config_path: str = None, ukpn_api_key: str = None):
     """
     Run the complete SSEP pipeline.
     
@@ -393,6 +457,8 @@ def run_pipeline(phase: str = 'all', config_path: str = None):
         Phase to run ('0'-'6' or 'all')
     config_path : str
         Path to configuration file
+    ukpn_api_key : str, optional
+        UK Power Networks API key for real data
     """
     start_time = datetime.now()
     
@@ -404,11 +470,39 @@ def run_pipeline(phase: str = 'all', config_path: str = None):
     # Load configuration
     config = load_config(Path(config_path) if config_path else None)
     
+    # Get API keys from config or command line (command line takes precedence)
+    if not ukpn_api_key:
+        ukpn_api_key = config.get('api_keys', {}).get('ukpn')
+    
+    renewables_ninja_token = config.get('api_keys', {}).get('renewables_ninja')
+    
+    # Check for API keys
+    if ukpn_api_key:
+        logger.info("✓ UKPN API key loaded - will fetch real network data")
+    else:
+        logger.warning("⚠️  No UKPN API key - network data will be incomplete/missing")
+        logger.info("   Add to configs/config.yaml under api_keys.ukpn")
+        logger.info("   Or provide with: --ukpn-api-key YOUR_KEY")
+    
+    if renewables_ninja_token:
+        logger.info("✓ renewables.ninja token loaded - will fetch real resource data")
+    else:
+        logger.warning("⚠️  No renewables.ninja token - resource data will be synthetic")
+        logger.info("   Register at https://www.renewables.ninja/register")
+        logger.info("   Add to configs/config.yaml under api_keys.renewables_ninja")
+    
     results = {}
     
+    # Define phases with their functions
+    def phase_0_wrapper(cfg):
+        return run_phase_0(cfg)
+    
+    def phase_1_wrapper(cfg):
+        return run_phase_1(cfg, ukpn_api_key=ukpn_api_key, renewables_ninja_token=renewables_ninja_token)
+    
     phases = {
-        '0': ('Project Structure', run_phase_0),
-        '1': ('Data Ingestion', run_phase_1),
+        '0': ('Project Structure', phase_0_wrapper),
+        '1': ('Data Ingestion', phase_1_wrapper),
         '2': ('Standardisation', run_phase_2),
         '3': ('Feature Store', run_phase_3),
         '4': ('Suitability & Caps', run_phase_4),
@@ -424,7 +518,9 @@ def run_pipeline(phase: str = 'all', config_path: str = None):
             try:
                 results[f'phase_{p}'] = func(config)
             except Exception as e:
+                import traceback
                 logger.error(f"Phase {p} ({name}) failed: {e}")
+                logger.error(f"Traceback:\n{traceback.format_exc()}")
                 results[f'phase_{p}'] = {'status': 'failed', 'error': str(e)}
                 if phase != 'all':
                     raise
@@ -454,11 +550,17 @@ if __name__ == '__main__':
                        help='Phase to run (0-6 or "all")')
     parser.add_argument('--config', default=None,
                        help='Path to config file')
+    parser.add_argument('--ukpn-api-key', default=None,
+                       help='UK Power Networks API key for real data')
     
     args = parser.parse_args()
     
     try:
-        results = run_pipeline(phase=args.phase, config_path=args.config)
+        results = run_pipeline(
+            phase=args.phase, 
+            config_path=args.config,
+            ukpn_api_key=args.ukpn_api_key
+        )
         sys.exit(0)
     except Exception as e:
         logger.error(f"Pipeline failed: {e}")

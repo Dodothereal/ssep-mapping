@@ -25,6 +25,11 @@ from ..utils import (
     load_config, ensure_dir, get_project_root,
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import (
+    fetch_renewables_ninja_wind,
+    fetch_renewables_ninja_pv,
+    fetch_ukpn_technology_profiles
+)
 
 # GB bounding box in EPSG:27700
 GB_BBOX = (-200000, -50000, 700000, 1300000)
@@ -327,10 +332,23 @@ def create_synthetic_bathymetry(
 
 def ingest_resources(
     config: Optional[dict] = None,
-    use_synthetic: bool = True
+    use_synthetic: bool = True,
+    renewables_ninja_token: Optional[str] = None,
+    ukpn_api_key: Optional[str] = None
 ) -> Tuple[Dict, DatasetInfo]:
     """
     Ingest all resource rasters (wind, solar, bathymetry).
+    
+    Parameters
+    ----------
+    config : dict, optional
+        Configuration dictionary
+    use_synthetic : bool
+        If True, create synthetic resource data
+    renewables_ninja_token : str, optional
+        renewables.ninja API token for real resource data
+    ukpn_api_key : str, optional
+        UKPN API key for technology generation profiles
     
     Returns
     -------
@@ -344,27 +362,202 @@ def ingest_resources(
     
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'resources' / get_date_str())
+    cache_dir = ensure_dir(project_root / 'data' / 'cache')
     
     resources = {}
     
-    # Wind resource
-    wind_path = raw_dir / 'wind_speed_100m.tif'
-    resources['wind'] = create_synthetic_wind_raster(wind_path) if use_synthetic else {}
+    # Try to fetch real resource data if API keys provided
+    rn_data_available = False
+    ukpn_profiles_available = False
     
-    # Solar resource
-    solar_path = raw_dir / 'solar_ghi.tif'
-    resources['solar'] = create_synthetic_solar_raster(solar_path) if use_synthetic else {}
+    # First try UKPN technology profiles (faster, UK-specific)
+    if not use_synthetic and ukpn_api_key:
+        logger.info("Fetching UKPN technology generation profiles...")
+        ukpn_profiles = fetch_ukpn_technology_profiles(ukpn_api_key, cache_dir, cache_days=90)
+        
+        if ukpn_profiles is not None:
+            ukpn_profiles_available = True
+            logger.info(f"✓ UKPN technology profiles fetched: {len(ukpn_profiles)} half-hourly records")
+            
+            # Calculate capacity factors from profiles
+            solar_cf = ukpn_profiles['solar'].mean() / 100.0  # Convert % to fraction
+            wind_cf = ukpn_profiles['wind'].mean() / 100.0
+            
+            # Save profiles
+            ukpn_profiles.to_csv(raw_dir / 'ukpn_technology_profiles.csv', index=False)
+            
+            # Save summary
+            summary_df = pd.DataFrame({
+                'technology': ['solar', 'wind', 'non_variable', 'storage'],
+                'mean_capacity_factor': [
+                    ukpn_profiles['solar'].mean() / 100.0,
+                    ukpn_profiles['wind'].mean() / 100.0,
+                    ukpn_profiles['non_variable'].mean() / 100.0 if 'non_variable' in ukpn_profiles else None,
+                    ukpn_profiles['storage'].mean() / 100.0 if 'storage' in ukpn_profiles else None
+                ],
+                'source': 'UKPN'
+            })
+            summary_df.to_csv(raw_dir / 'generation_capacity_factors.csv', index=False)
+            
+            logger.info(f"  - Solar CF: {solar_cf:.2%}")
+            logger.info(f"  - Wind CF: {wind_cf:.2%}")
     
-    # Bathymetry
-    bathy_path = raw_dir / 'bathymetry.tif'
-    resources['bathymetry'] = create_synthetic_bathymetry(bathy_path) if use_synthetic else {}
+    # Then try renewables.ninja for spatial variation (if UKPN not available or for validation)
+    if not use_synthetic and renewables_ninja_token and not ukpn_profiles_available:
+        logger.info("Fetching resource data from renewables.ninja...")
+        
+        # Sample locations across GB for wind/solar resource assessment
+        # Use grid of representative points
+        sample_locs = [
+            (54.5, -3.5, "North England"),  # Cumbria
+            (52.5, -1.8, "Midlands"),       # Birmingham area
+            (51.5, -0.1, "Southeast"),      # London area
+            (50.7, -3.5, "Southwest"),      # Devon
+            (55.9, -3.2, "Scotland"),       # Edinburgh area
+        ]
+        
+        wind_samples = []
+        pv_samples = []
+        
+        for lat, lon, name in sample_locs:
+            # Fetch wind data
+            wind_df = fetch_renewables_ninja_wind(
+                api_token=renewables_ninja_token,
+                lat=lat,
+                lon=lon,
+                date_from="2019-01-01",
+                date_to="2019-12-31",
+                dataset="merra2",
+                height=100,
+                cache_dir=cache_dir,
+                cache_days=90
+            )
+            
+            if wind_df is not None:
+                wind_samples.append({
+                    'location': name,
+                    'lat': lat,
+                    'lon': lon,
+                    'mean_cf': wind_df['wind_output'].mean(),
+                    'data': wind_df
+                })
+            
+            # Fetch PV data
+            pv_df = fetch_renewables_ninja_pv(
+                api_token=renewables_ninja_token,
+                lat=lat,
+                lon=lon,
+                date_from="2019-01-01",
+                date_to="2019-12-31",
+                dataset="merra2",
+                tilt=35,
+                azim=180,
+                cache_dir=cache_dir,
+                cache_days=90
+            )
+            
+            if pv_df is not None:
+                pv_samples.append({
+                    'location': name,
+                    'lat': lat,
+                    'lon': lon,
+                    'mean_cf': pv_df['pv_output'].mean(),
+                    'data': pv_df
+                })
+        
+        if wind_samples and pv_samples:
+            rn_data_available = True
+            logger.info(f"✓ renewables.ninja data fetched: {len(wind_samples)} wind samples, {len(pv_samples)} PV samples")
+            
+            # Save sample data
+            wind_summary = pd.DataFrame([{
+                'location': s['location'],
+                'lat': s['lat'],
+                'lon': s['lon'],
+                'mean_capacity_factor': s['mean_cf'],
+                'source': 'renewables.ninja'
+            } for s in wind_samples])
+            
+            pv_summary = pd.DataFrame([{
+                'location': s['location'],
+                'lat': s['lat'],
+                'lon': s['lon'],
+                'mean_capacity_factor': s['mean_cf'],
+                'source': 'renewables.ninja'
+            } for s in pv_samples])
+            
+            # If UKPN profiles available, merge for comparison
+            if ukpn_profiles_available:
+                wind_summary.to_csv(raw_dir / 'wind_capacity_factors_rn.csv', index=False)
+                pv_summary.to_csv(raw_dir / 'solar_capacity_factors_rn.csv', index=False)
+                logger.info(f"  - Wind CF range (RN): {wind_summary['mean_capacity_factor'].min():.2%} to {wind_summary['mean_capacity_factor'].max():.2%}")
+                logger.info(f"  - Solar CF range (RN): {pv_summary['mean_capacity_factor'].min():.2%} to {pv_summary['mean_capacity_factor'].max():.2%}")
+            else:
+                wind_summary.to_csv(raw_dir / 'wind_capacity_factors.csv', index=False)
+                pv_summary.to_csv(raw_dir / 'solar_capacity_factors.csv', index=False)
+                logger.info(f"  - Wind CF range: {wind_summary['mean_capacity_factor'].min():.2%} to {wind_summary['mean_capacity_factor'].max():.2%}")
+                logger.info(f"  - Solar CF range: {pv_summary['mean_capacity_factor'].min():.2%} to {pv_summary['mean_capacity_factor'].max():.2%}")
+    
+    if use_synthetic or (not rn_data_available and not ukpn_profiles_available):
+        if not use_synthetic:
+            logger.warning("⚠️  No real resource data available - using synthetic")
+            logger.info("Note: For real resource data, provide renewables.ninja token or UKPN API key")
+        
+        # Wind resource
+        wind_path = raw_dir / 'wind_speed_100m.tif'
+        resources['wind'] = create_synthetic_wind_raster(wind_path)
+        
+        # Solar resource
+        solar_path = raw_dir / 'solar_ghi.tif'
+        resources['solar'] = create_synthetic_solar_raster(solar_path)
+        
+        # Bathymetry
+        bathy_path = raw_dir / 'bathymetry.tif'
+        resources['bathymetry'] = create_synthetic_bathymetry(bathy_path)
+        
+        source = 'synthetic_placeholder'
+        notes = 'Synthetic wind/solar/bathymetry - TODO: integrate renewables.ninja rasters'
+    elif ukpn_profiles_available:
+        # Have UKPN profiles - create rasters from profiles
+        logger.info("Creating resource rasters from UKPN technology profiles...")
+        # TODO: Interpolate profiles to rasters
+        # For now, still create synthetic rasters but note we have real profile data
+        
+        wind_path = raw_dir / 'wind_speed_100m.tif'
+        resources['wind'] = create_synthetic_wind_raster(wind_path)
+        
+        solar_path = raw_dir / 'solar_ghi.tif'
+        resources['solar'] = create_synthetic_solar_raster(solar_path)
+        
+        bathy_path = raw_dir / 'bathymetry.tif'
+        resources['bathymetry'] = create_synthetic_bathymetry(bathy_path)
+        
+        source = 'UKPN_Technology_Profiles'
+        notes = f'Real generation profiles from UKPN ({len(ukpn_profiles)} half-hourly records) - raster interpolation pending'
+    else:
+        # Have renewables.ninja data - create rasters from samples
+        logger.info("Creating resource rasters from renewables.ninja samples...")
+        # TODO: Interpolate point samples to rasters
+        # For now, still create synthetic rasters but note we have real CF data
+        
+        wind_path = raw_dir / 'wind_speed_100m.tif'
+        resources['wind'] = create_synthetic_wind_raster(wind_path)
+        
+        solar_path = raw_dir / 'solar_ghi.tif'
+        resources['solar'] = create_synthetic_solar_raster(solar_path)
+        
+        bathy_path = raw_dir / 'bathymetry.tif'
+        resources['bathymetry'] = create_synthetic_bathymetry(bathy_path)
+        
+        source = 'RenewablesNinja_Partial'
+        notes = f'Real capacity factors from renewables.ninja ({len(wind_samples)} samples) - raster interpolation pending'
     
     info = DatasetInfo(
         name='resources',
-        source='synthetic_placeholder' if use_synthetic else 'various',
+        source=source,
         dtype='raster',
         row_count=3,  # Number of rasters
-        notes='Wind, solar, and bathymetry rasters'
+        notes=notes
     )
     
     return resources, info

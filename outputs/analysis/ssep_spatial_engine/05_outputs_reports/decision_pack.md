@@ -2,36 +2,36 @@
 
 ## Strategic Spatial Energy Planning - GB Prototype
 
-**Generated:** 2026-01-25 00:43
+**Generated:** 2026-01-25 05:24
 
 ---
 
 ## 1. Executive Summary
 
 This document presents the results of a GB-wide strategic spatial energy planning analysis,
-covering 12 technologies across 60 zones
+covering 12 technologies across 345 zones
 for the period 2030-2050.
 
 ### Key Findings
 
 
 **Cost Minimising Pathway:**
-- Total capacity: 111.8 GW
-- Active zones: 45
-- 2030 capacity: 22.4 GW
-- 2050 capacity: 35.0 GW
+- Total capacity: 843.7 GW
+- Active zones: 316
+- 2030 capacity: 169.1 GW
+- 2050 capacity: 263.5 GW
 
 **Constraint Minimising Pathway:**
-- Total capacity: 90.0 GW
-- Active zones: 45
-- 2030 capacity: 18.0 GW
-- 2050 capacity: 28.2 GW
+- Total capacity: 781.7 GW
+- Active zones: 313
+- 2030 capacity: 156.4 GW
+- 2050 capacity: 244.7 GW
 
 **Balanced Pathway:**
-- Total capacity: 115.9 GW
-- Active zones: 60
-- 2030 capacity: 23.2 GW
-- 2050 capacity: 36.3 GW
+- Total capacity: 839.6 GW
+- Active zones: 345
+- 2030 capacity: 168.5 GW
+- 2050 capacity: 261.9 GW
 
 
 ---
@@ -91,10 +91,10 @@ Three pathway options generated:
 
 | Metric | Cost Minimising | Constraint Minimising | Balanced |
 |--------|-----------------|----------------------|----------|
-| Total Capacity Gw | 111.78 | 90.00 | 115.90 |
-| N Zones With Build | 45.00 | 45.00 | 60.00 |
-| Concentration Index | 0.03 | 0.03 | 0.02 |
-| Capacity 2050 | 34.98 | 28.17 | 36.28 |
+| Total Capacity Gw | 843.75 | 781.69 | 839.58 |
+| N Zones With Build | 316.00 | 313.00 | 345.00 |
+| Concentration Index | 0.01 | 0.01 | 0.01 |
+| Capacity 2050 | 263.53 | 244.65 | 261.90 |
 
 
 ### Interpretation
@@ -113,18 +113,18 @@ Three pathway options generated:
 
 | Technology | Total Capacity |
 |------------|----------------|
-| Solar (Ground Mount) | 92.0 GW |
-| Onshore Wind | 68.9 GW |
-| Nuclear | 45.2 GW |
-| Battery Energy Storage (Short Duration) | 36.8 GWh |
-| Hydrogen Production (Electrolysis) | 22.8 GW |
-| Gas with CCUS | 22.3 GW |
-| Long Duration Energy Storage | 9.1 GWh |
-| Hydrogen Storage | 9.1 kt |
-| Flexible Demand / Data Centres | 4.6 GW |
-| Interconnector Connection Zones | 3.8 GW |
-| Offshore Wind (Fixed) | 2.0 GW |
-| Offshore Wind (Floating) | 1.0 GW |
+| Solar (Ground Mount) | 692.0 GW |
+| Onshore Wind | 528.5 GW |
+| Nuclear | 359.4 GW |
+| Battery Energy Storage (Short Duration) | 286.7 GWh |
+| Gas with CCUS | 189.9 GW |
+| Hydrogen Production (Electrolysis) | 170.3 GW |
+| Interconnector Connection Zones | 70.6 GW |
+| Long Duration Energy Storage | 66.9 GWh |
+| Hydrogen Storage | 62.9 kt |
+| Flexible Demand / Data Centres | 34.6 GW |
+| Offshore Wind (Fixed) | 2.2 GW |
+| Offshore Wind (Floating) | 1.1 GW |
 
 
 ---
@@ -138,51 +138,51 @@ Three pathway options generated:
 
 | Zone | Suitability Score |
 |------|-------------------|
-| ZONE_009 | 91.7 |
-| ZONE_046 | 90.4 |
-| ZONE_010 | 89.7 |
-| ZONE_028 | 89.5 |
-| ZONE_018 | 88.9 |
+| E09000022 | 100.0 |
+| E06000039 | 99.3 |
+| E07000090 | 94.4 |
+| E07000116 | 94.3 |
+| E09000014 | 94.2 |
 
 **Solar (Ground Mount):**
 
 | Zone | Suitability Score |
 |------|-------------------|
-| ZONE_008 | 84.1 |
-| ZONE_035 | 82.9 |
-| ZONE_015 | 79.7 |
-| ZONE_041 | 79.6 |
-| ZONE_017 | 79.4 |
+| E09000022 | 84.5 |
+| E06000039 | 84.3 |
+| E06000018 | 81.3 |
+| E08000022 | 80.8 |
+| E06000014 | 79.9 |
 
 **Battery Energy Storage (Short Duration):**
 
 | Zone | Suitability Score |
 |------|-------------------|
-| ZONE_002 | 94.2 |
-| ZONE_011 | 92.4 |
-| ZONE_010 | 92.1 |
-| ZONE_047 | 91.6 |
-| ZONE_012 | 90.0 |
+| E07000213 | 100.0 |
+| E09000001 | 100.0 |
+| E09000003 | 100.0 |
+| E07000202 | 100.0 |
+| E09000004 | 100.0 |
 
 **Long Duration Energy Storage:**
 
 | Zone | Suitability Score |
 |------|-------------------|
-| ZONE_019 | 92.5 |
-| ZONE_028 | 85.6 |
-| ZONE_046 | 82.2 |
-| ZONE_006 | 80.9 |
-| ZONE_047 | 78.6 |
+| S12000017 | 69.9 |
+| E07000146 | 62.0 |
+| E07000143 | 61.9 |
+| E06000060 | 61.6 |
+| E07000245 | 61.4 |
 
 **Nuclear:**
 
 | Zone | Suitability Score |
 |------|-------------------|
-| ZONE_046 | 84.0 |
-| ZONE_047 | 81.5 |
-| ZONE_019 | 76.2 |
-| ZONE_028 | 73.2 |
-| ZONE_048 | 71.5 |
+| E07000146 | 75.0 |
+| E07000143 | 74.9 |
+| E07000245 | 74.7 |
+| E07000012 | 74.6 |
+| E07000203 | 74.5 |
 
 
 ---

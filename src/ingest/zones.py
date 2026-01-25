@@ -21,6 +21,7 @@ from ..utils import (
     load_config, ensure_dir, get_project_root, 
     DatasetInfo, logger, get_date_str
 )
+from .data_sources import fetch_ons_lad_boundaries
 
 # GB bounding box in EPSG:27700 (approximate)
 GB_BBOX = (-200000, -50000, 700000, 1300000)  # minx, miny, maxx, maxy
@@ -94,7 +95,7 @@ def create_synthetic_zones(n_zones: int = 50, seed: int = 42) -> 'gpd.GeoDataFra
 
 def ingest_zones(
     config: Optional[dict] = None,
-    use_synthetic: bool = True,
+    use_synthetic: bool = False,
     n_zones: int = 50
 ) -> Tuple['gpd.GeoDataFrame', DatasetInfo]:
     """
@@ -124,33 +125,29 @@ def ingest_zones(
     
     project_root = get_project_root()
     raw_dir = ensure_dir(project_root / config['paths']['data_raw'] / 'zones' / get_date_str())
+    cache_dir = ensure_dir(project_root / 'data' / 'cache')
     
-    if use_synthetic:
-        # Create synthetic zones as placeholder
+    # Always try to fetch real LAD boundaries first (unless synthetic explicitly requested)
+    if not use_synthetic:
+        logger.info("Fetching LAD boundaries from ONS Geoportal")
+        gdf = fetch_ons_lad_boundaries(cache_dir)
+        
+        if gdf is not None:
+            source = "ONS_Geoportal"
+            notes = f"Real Local Authority District boundaries from ONS ({len(gdf)} districts)"
+            logger.info(f"Successfully fetched {len(gdf)} LAD boundaries")
+        else:
+            raise RuntimeError(
+                "Failed to fetch LAD boundaries from ONS Geoportal. "
+                "Check internet connection or try again later. "
+                "To use synthetic data for testing, set use_synthetic=True."
+            )
+    else:
+        # Synthetic mode explicitly requested
+        logger.warning("Synthetic mode enabled - creating placeholder zones")
         gdf = create_synthetic_zones(n_zones=n_zones)
         source = "synthetic_placeholder"
-        notes = f"Synthetic {n_zones}-zone grid covering GB extent"
-    else:
-        # Attempt to load real LAD data
-        # In production, this would download from ONS Geoportal
-        try:
-            # Try to load from local file if exists
-            local_path = raw_dir / 'lad_boundaries.gpkg'
-            if local_path.exists():
-                gdf = gpd.read_file(local_path)
-                source = "ONS_Geoportal"
-                notes = "Loaded from local cache"
-            else:
-                # Fallback to synthetic
-                logger.warning("LAD data not found, creating synthetic zones")
-                gdf = create_synthetic_zones(n_zones=n_zones)
-                source = "synthetic_placeholder"
-                notes = "LAD data unavailable, using synthetic grid"
-        except Exception as e:
-            logger.error(f"Error loading LAD data: {e}")
-            gdf = create_synthetic_zones(n_zones=n_zones)
-            source = "synthetic_placeholder"
-            notes = f"Error loading LAD: {e}, using synthetic"
+        notes = f"Synthetic {n_zones}-zone grid covering GB extent (testing only)"
     
     # Standardize columns
     if 'zone_id' not in gdf.columns:
